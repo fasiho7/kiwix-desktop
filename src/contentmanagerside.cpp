@@ -104,24 +104,51 @@ void ContentManagerSide::setContentManager(ContentManager *contentManager)
 namespace
 {
 
-KiwixChoiceBox::SelectionList getCategorySelectionList(QStringList categoryList)
+/* Returns the label to display for a category. When the catalog provides a
+   label that differs from the category id it is used as is (it may already
+   be localised, see kiwix/libkiwix#844); otherwise the category id is
+   translated locally, which is also the only option for local books whose
+   categories don't come from a remote feed. */
+QString categoryDisplayName(const QString& label, const QString& id)
 {
+    if (!label.isEmpty() && label != id) {
+        return label;
+    }
     const auto lang = QLocale().name().split('_')[0].toStdString();
+    return QString::fromStdString(kiwix::translateBookCategory(lang, id.toStdString()));
+}
+
+KiwixChoiceBox::SelectionList getCategorySelectionList(const ContentManager::CategoryList& categories)
+{
     KiwixChoiceBox::SelectionList sList;
-    for (const auto &category : categoryList) {
-        const auto translation = QString::fromStdString(kiwix::translateBookCategory(lang, category.toStdString()));
-        sList.append({translation, category});
+    for (const auto& category : categories) {
+        sList.append({categoryDisplayName(category.first, category.second), category.second});
     }
     return sList;
 }
 
 }
 
-void ContentManagerSide::setCategories(QStringList categories)
+void ContentManagerSide::setCategories(ContentManager::CategoryList categories)
 {
     auto categorySelections = getCategorySelectionList(categories);
-    auto defaultSelections = getCategorySelectionList(
-        KiwixApp::instance()->getSettingsManager()->getCategoryList());
+
+    /* The categories stored in the settings are identifiers only: look up
+       their labels in the freshly loaded list when possible so that the
+       pre-selected entries display the same text as the available ones. */
+    ContentManager::CategoryList storedCategories;
+    const auto storedIds = KiwixApp::instance()->getSettingsManager()->getCategoryList();
+    for (const auto& id : storedIds) {
+        QString label;
+        for (const auto& category : categories) {
+            if (category.second == id) {
+                label = category.first;
+                break;
+            }
+        }
+        storedCategories.append({label, id});
+    }
+    auto defaultSelections = getCategorySelectionList(storedCategories);
     mp_categories->setSelections(categorySelections, defaultSelections);
 }
 

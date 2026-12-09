@@ -17,7 +17,7 @@ public:
 public:
     void doUpdate(const QString& currentLanguage, const QString& categoryFilter);
     void getLanguagesFromOpds();
-    void getCategoriesFromOpds();
+    void getCategoriesFromOpds(const QString& lang);
 
 private:
     QNetworkAccessManager m_networkManager;

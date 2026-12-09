@@ -17,6 +17,10 @@ class ContentManager : public DownloadManager
 public: // types
     typedef QList<QPair<QString, QString>> LanguageList;
     typedef QList<QPair<QString, QString>> FilterList;
+    // Pairs of (label, id): label is the category name to display (possibly
+    // localised by the remote catalog) and id is the category identifier used
+    // for filtering. The label may be empty when the catalog provides none.
+    typedef QList<QPair<QString, QString>> CategoryList;
     typedef ContentManagerModel::BookInfo     BookInfo;
     typedef ContentManagerModel::BookInfoList BookInfoList;
     typedef Library::QStringSet QStringSet;
@@ -67,7 +71,7 @@ public: // functions
     void setCurrentCategoryFilter(QStringList categoryList);
     void setCurrentContentTypeFilter(FilterList contentTypeFilter);
     bool isLocal() const { return m_local; }
-    QStringList getCategories() const { return m_categories; }
+    CategoryList getCategories() const { return m_categories; }
     LanguageList getLanguages() const { return m_languages; }
 
     void setMonitoredDirectories(QStringSet dirList);
@@ -80,7 +84,7 @@ signals:
     void downloadsChanged();
     void currentLangChanged();
     void pendingRequest(const bool);
-    void categoriesLoaded(QStringList);
+    void categoriesLoaded(CategoryList);
     void languagesLoaded(LanguageList);
     void localChanged(const bool);
 
@@ -188,7 +192,7 @@ private: // data
     kiwix::supportedListSortBy m_sortBy = kiwix::UNSORTED;
     bool m_sortOrderAsc = true;
     LanguageList m_languages;
-    QStringList m_categories;
+    CategoryList m_categories;
 
     ContentManagerModel *managerModel;
     QMutex remoteLibraryLocker;

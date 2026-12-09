@@ -38,7 +38,7 @@ private:
     QStringList m_contentTypeFilters;
 
 public slots:
-    void setCategories(QStringList);
+    void setCategories(ContentManager::CategoryList);
     void setLanguages(ContentManager::LanguageList);
 };
 

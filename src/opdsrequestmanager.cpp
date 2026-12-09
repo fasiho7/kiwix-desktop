@@ -74,9 +74,13 @@ void OpdsRequestManager::getLanguagesFromOpds()
     });
 }
 
-void OpdsRequestManager::getCategoriesFromOpds()
+void OpdsRequestManager::getCategoriesFromOpds(const QString& lang)
 {
-    auto mp_reply = opdsResponseFromPath("/catalog/v3/categories");
+    QUrlQuery query;
+    if (!lang.isEmpty()) {
+        query.addQueryItem("lang", lang);
+    }
+    auto mp_reply = opdsResponseFromPath("/catalog/v3/categories", query);
     connect(mp_reply, &QNetworkReply::finished, this, [=]() {
         receiveCategories(mp_reply);
     });

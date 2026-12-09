@@ -9,6 +9,8 @@
 #include <QUrl>
 #include <QDir>
 #include <QMessageBox>
+#include <QLocale>
+#include <QXmlStreamReader>
 #include "contentmanagermodel.h"
 #include <zim/error.h>
 #include <zim/item.h>
@@ -244,18 +246,25 @@ QStringList ContentManager::getTranslations(const QStringList &keys)
 
 void ContentManager::setCategories()
 {
-    QStringList categories;
     if (m_local) {
+        CategoryList categories;
         auto categoryData = mp_library->getKiwixLibrary()->getBooksCategories();
         for (auto category : categoryData) {
             auto categoryName = QString::fromStdString(category);
-            categories.push_back(categoryName);
+            categories.push_back({categoryName, categoryName});
         }
         m_categories = categories;
         emit(categoriesLoaded(m_categories));
         return;
     }
-    m_remoteLibraryManager.getCategoriesFromOpds();
+    /* Request the categories feed in the user's language so that the
+       catalog can return localised category labels (see kiwix/libkiwix#844).
+       The language is sent as an ISO-639-3 code, like for the entries feed. */
+    QString lang = QLocale().name().split('_')[0];
+    try {
+        lang = QString::fromStdString(kiwix::converta2toa3(lang.toStdString()));
+    } catch (const std::out_of_range&) {}
+    m_remoteLibraryManager.getCategoriesFromOpds(lang);
 }
 
 void ContentManager::setLanguages()
@@ -780,13 +789,56 @@ void ContentManager::updateLanguages(const QString& content) {
     emit(languagesLoaded(m_languages));
 }
 
-void ContentManager::updateCategories(const QString& content) {;
-    auto categories = kiwix::readCategoriesFromFeed(content.toStdString());
-    QStringList tempCategories;
-    for (auto catg : categories) {
-        tempCategories.push_back(QString::fromStdString(catg));
+namespace
+{
+
+/* Parses an OPDS categories feed into (label, id) pairs. The category id is
+   extracted from the `category` query parameter of the entry's "subsection"
+   link: it is the identifier used for filtering and is guaranteed to be
+   present even when the entry title is a localised label. The title is used
+   as the display label and falls back to the id when missing. */
+ContentManager::CategoryList parseCategoriesFeed(const QString& content)
+{
+    ContentManager::CategoryList categories;
+    QStringList seenIds;
+    QXmlStreamReader reader(content);
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement() || reader.name().toString() != QLatin1String("entry")) {
+            continue;
+        }
+        QString label;
+        QString id;
+        while (reader.readNextStartElement()) {
+            if (reader.name().toString() == QLatin1String("title")) {
+                label = reader.readElementText();
+            } else {
+                if (reader.name().toString() == QLatin1String("link") && id.isEmpty()) {
+                    const auto attributes = reader.attributes();
+                    if (attributes.value("rel").toString() == QLatin1String("subsection")) {
+                        const QUrl href(attributes.value("href").toString());
+                        id = QUrlQuery(href.query()).queryItemValue(QStringLiteral("category"));
+                    }
+                }
+                reader.skipCurrentElement();
+            }
+        }
+        if (id.isEmpty()) {
+            id = label;
+        }
+        if (!id.isEmpty() && !seenIds.contains(id)) {
+            seenIds << id;
+            categories.append({label.isEmpty() ? id : label, id});
+        }
     }
-    m_categories = tempCategories;
+    return categories;
+}
+
+} // unnamed namespace
+
+void ContentManager::updateCategories(const QString& content)
+{
+    m_categories = parseCategoriesFeed(content);
     emit(categoriesLoaded(m_categories));
 }
 
